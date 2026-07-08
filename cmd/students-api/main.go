@@ -2,8 +2,7 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -16,7 +15,7 @@ import (
 func main() {
 	// load config
 	cfg := config.MustLoad()
-	fmt.Printf("Config loaded: %+v\n", cfg)
+	// slog.Info("config loaded", slog.Any("config", cfg))
 
 	// database setup
 
@@ -24,7 +23,7 @@ func main() {
 	router := http.NewServeMux()
 	router.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("Hello, World!"))
+		w.Write([]byte("Welcome to Students API!"))
 	})
 
 	// setup server
@@ -38,24 +37,26 @@ func main() {
 
 	// start server
 	go func() {
-		fmt.Println("Server started on", cfg.HttpServer.Addr)
+		slog.Info("server started", slog.String("addr", cfg.HttpServer.Addr))
 
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("failed to start server: %s", err)
+			slog.Error("failed to start server", slog.String("error", err.Error()))
+			os.Exit(1)
 		}
 	}()
 
 	// wait for interrupt signal
 	<-done
 
-	fmt.Println("Shutting down server...")
+	slog.Info("shutting down server")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	if err := server.Shutdown(ctx); err != nil {
-		log.Fatalf("failed to shutdown server: %s", err)
+		slog.Error("failed to shutdown server", slog.String("error", err.Error()))
+		os.Exit(1)
 	}
 
-	fmt.Println("Server stopped")
+	slog.Info("server stopped")
 }
