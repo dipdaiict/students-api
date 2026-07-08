@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dipdaiict/students-api/internal/config"
+	"github.com/dipdaiict/students-api/internal/http/handlers/student"
 )
 
 func main() {
@@ -25,6 +26,8 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("Welcome to Students API!"))
 	})
+	router.HandleFunc("GET /api/student/healthz", student.Health())
+	router.HandleFunc("POST /api/student", student.Create())
 
 	// setup server
 	server := &http.Server{
