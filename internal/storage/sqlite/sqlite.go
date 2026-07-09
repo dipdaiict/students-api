@@ -75,3 +75,60 @@ func (s *SQLite) GetStudents() ([]types.Student, error) {
 
 	return students, nil
 }
+
+func (s *SQLite) GetStudentById(id int64) (types.Student, error) {
+	var student types.Student
+
+	row := s.Db.QueryRow("SELECT id, name, email, age FROM students WHERE id = ?", id)
+	if err := row.Scan(&student.ID, &student.Name, &student.Email, &student.Age); err != nil {
+		return types.Student{}, err
+	}
+
+	return student, nil
+}
+
+func (s *SQLite) UpdateStudentById(id int64, name string, email string, age int) (types.Student, error) {
+	stmt, err := s.Db.Prepare("UPDATE students SET name = ?, email = ?, age = ? WHERE id = ?")
+	if err != nil {
+		return types.Student{}, err
+	}
+	defer stmt.Close()
+
+	result, err := stmt.Exec(name, email, age, id)
+	if err != nil {
+		return types.Student{}, err
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return types.Student{}, err
+	}
+	if rowsAffected == 0 {
+		return types.Student{}, sql.ErrNoRows
+	}
+
+	return types.Student{ID: id, Name: name, Email: email, Age: age}, nil
+}
+
+func (s *SQLite) DeleteStudentById(id int64) error {
+	stmt, err := s.Db.Prepare("DELETE FROM students WHERE id = ?")
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+
+	result, err := stmt.Exec(id)
+	if err != nil {
+		return err
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rowsAffected == 0 {
+		return sql.ErrNoRows
+	}
+
+	return nil
+}

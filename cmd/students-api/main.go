@@ -38,6 +38,9 @@ func main() {
 	router.HandleFunc("GET /api/student/healthz", student.Health())
 	router.HandleFunc("POST /api/student", student.Create(storage))
 	router.HandleFunc("GET /api/students", student.GetStudents(storage))
+	router.HandleFunc("GET /api/students/{id}", student.GetStudentById(storage))
+	router.HandleFunc("PUT /api/students/{id}", student.UpdateStudentById(storage))
+	router.HandleFunc("DELETE /api/students/{id}", student.DeleteStudentById(storage))
 
 	// setup server
 	server := &http.Server{
