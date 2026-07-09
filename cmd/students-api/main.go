@@ -11,6 +11,7 @@ import (
 
 	"github.com/dipdaiict/students-api/internal/config"
 	"github.com/dipdaiict/students-api/internal/http/handlers/student"
+	"github.com/dipdaiict/students-api/internal/storage/sqlite"
 )
 
 func main() {
@@ -19,6 +20,14 @@ func main() {
 	// slog.Info("config loaded", slog.Any("config", cfg))
 
 	// database setup
+	storage, err := sqlite.New(cfg)
+	if err != nil {
+		slog.Error("failed to connect to database", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+	defer storage.Db.Close()
+
+	slog.Info("storage initialised", slog.String("env", cfg.Env), slog.String("version", "1.0.0"))
 
 	// setup router
 	router := http.NewServeMux()
@@ -27,7 +36,8 @@ func main() {
 		w.Write([]byte("Welcome to Students API!"))
 	})
 	router.HandleFunc("GET /api/student/healthz", student.Health())
-	router.HandleFunc("POST /api/student", student.Create())
+	router.HandleFunc("POST /api/student", student.Create(storage))
+	router.HandleFunc("GET /api/students", student.GetStudents(storage))
 
 	// setup server
 	server := &http.Server{
