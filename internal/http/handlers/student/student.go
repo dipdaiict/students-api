@@ -21,29 +21,58 @@ func Health() http.HandlerFunc {
 	}
 }
 
+// parseStudentID extracts and parses the "id" path value, writing a 400 response on failure.
+func parseStudentID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		response.WriteJSON(w, http.StatusBadRequest, response.GeneralError(errors.New("invalid student id")))
+		return 0, false
+	}
+	return id, true
+}
+
+// decodeAndValidateStudent decodes the request body into a Student and validates it,
+// writing the appropriate error response on failure.
+func decodeAndValidateStudent(w http.ResponseWriter, r *http.Request) (types.Student, bool) {
+	var student types.Student
+
+	err := json.NewDecoder(r.Body).Decode(&student)
+
+	if errors.Is(err, io.EOF) {
+		slog.Error("request body is empty", slog.String("error", err.Error()))
+		response.WriteJSON(w, http.StatusBadRequest, response.GeneralError(errors.New("request body is empty")))
+		return types.Student{}, false
+	}
+
+	if err != nil {
+		slog.Error("failed to decode student data", slog.String("error", err.Error()))
+		response.WriteJSON(w, http.StatusBadRequest, response.GeneralError(errors.New("invalid student data")))
+		return types.Student{}, false
+	}
+
+	if err := validator.New().Struct(student); err != nil {
+		validateErrs := err.(validator.ValidationErrors)
+		slog.Error("failed to validate student data", slog.String("error", err.Error()))
+		response.WriteJSON(w, http.StatusBadRequest, response.PayloadValidationError(validateErrs))
+		return types.Student{}, false
+	}
+
+	return student, true
+}
+
+// handleStudentNotFound writes a 404 response if err is sql.ErrNoRows and reports whether it did.
+func handleStudentNotFound(w http.ResponseWriter, err error) bool {
+	if errors.Is(err, sql.ErrNoRows) {
+		response.WriteJSON(w, http.StatusNotFound, response.GeneralError(errors.New("student not found")))
+		return true
+	}
+	return false
+}
+
 func Create(storage storage.Storage) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var student types.Student
-
-		err := json.NewDecoder(r.Body).Decode(&student)
-
-		if errors.Is(err, io.EOF) {
-			slog.Error("request body is empty", slog.String("error", err.Error()))
-			response.WriteJSON(w, http.StatusBadRequest, response.GeneralError(errors.New("request body is empty")))
-			return
-		}
-
-		if err != nil {
-			slog.Error("failed to decode student data", slog.String("error", err.Error()))
-			response.WriteJSON(w, http.StatusBadRequest, response.GeneralError(errors.New("invalid student data")))
-			return
-		}
-
-		// request validation:
-		if err := validator.New().Struct(student); err != nil {
-			validateErrs := err.(validator.ValidationErrors)
-			slog.Error("failed to validate student data", slog.String("error", err.Error()))
-			response.WriteJSON(w, http.StatusBadRequest, response.PayloadValidationError(validateErrs))
+		student, ok := decodeAndValidateStudent(w, r)
+		if !ok {
 			return
 		}
 
@@ -78,17 +107,15 @@ func GetStudents(storage storage.Storage) http.HandlerFunc {
 
 func GetStudentById(storage storage.Storage) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		if err != nil {
-			response.WriteJSON(w, http.StatusBadRequest, response.GeneralError(errors.New("invalid student id")))
+		id, ok := parseStudentID(w, r)
+		if !ok {
 			return
 		}
 
 		slog.Info("Fetching student", slog.Int64("id", id))
 
 		student, err := storage.GetStudentById(id)
-		if errors.Is(err, sql.ErrNoRows) {
-			response.WriteJSON(w, http.StatusNotFound, response.GeneralError(errors.New("student not found")))
+		if handleStudentNotFound(w, err) {
 			return
 		}
 		if err != nil {
@@ -103,31 +130,20 @@ func GetStudentById(storage storage.Storage) http.HandlerFunc {
 
 func UpdateStudentById(storage storage.Storage) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		if err != nil {
-			response.WriteJSON(w, http.StatusBadRequest, response.GeneralError(errors.New("invalid student id")))
+		id, ok := parseStudentID(w, r)
+		if !ok {
 			return
 		}
 
-		var student types.Student
-		if err := json.NewDecoder(r.Body).Decode(&student); err != nil {
-			slog.Error("failed to decode student data", slog.String("error", err.Error()))
-			response.WriteJSON(w, http.StatusBadRequest, response.GeneralError(errors.New("invalid student data")))
-			return
-		}
-
-		if err := validator.New().Struct(student); err != nil {
-			validateErrs := err.(validator.ValidationErrors)
-			slog.Error("failed to validate student data", slog.String("error", err.Error()))
-			response.WriteJSON(w, http.StatusBadRequest, response.PayloadValidationError(validateErrs))
+		student, ok := decodeAndValidateStudent(w, r)
+		if !ok {
 			return
 		}
 
 		slog.Info("Updating student", slog.Int64("id", id))
 
 		updated, err := storage.UpdateStudentById(id, student.Name, student.Email, student.Age)
-		if errors.Is(err, sql.ErrNoRows) {
-			response.WriteJSON(w, http.StatusNotFound, response.GeneralError(errors.New("student not found")))
+		if handleStudentNotFound(w, err) {
 			return
 		}
 		if err != nil {
@@ -142,17 +158,15 @@ func UpdateStudentById(storage storage.Storage) http.HandlerFunc {
 
 func DeleteStudentById(storage storage.Storage) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		if err != nil {
-			response.WriteJSON(w, http.StatusBadRequest, response.GeneralError(errors.New("invalid student id")))
+		id, ok := parseStudentID(w, r)
+		if !ok {
 			return
 		}
 
 		slog.Info("Deleting student", slog.Int64("id", id))
 
-		err = storage.DeleteStudentById(id)
-		if errors.Is(err, sql.ErrNoRows) {
-			response.WriteJSON(w, http.StatusNotFound, response.GeneralError(errors.New("student not found")))
+		err := storage.DeleteStudentById(id)
+		if handleStudentNotFound(w, err) {
 			return
 		}
 		if err != nil {
