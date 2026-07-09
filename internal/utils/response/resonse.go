@@ -3,6 +3,9 @@ package response
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
 type Response struct {
@@ -35,5 +38,21 @@ func GeneralError(err error) Response {
 	return Response{
 		Status: StatusError,
 		Error:  err.Error(),
+	}
+}
+
+func PayloadValidationError(err validator.ValidationErrors) Response {
+	var errMsgs []string
+	for _, e := range err {
+		switch e.ActualTag() {
+		case "required":
+			errMsgs = append(errMsgs, e.Field()+" is required")
+		default:
+			errMsgs = append(errMsgs, e.Field()+" is invalid")
+		}
+	}
+	return Response{
+		Status: StatusError,
+		Error:  strings.Join(errMsgs, ", "),
 	}
 }

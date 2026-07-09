@@ -9,6 +9,7 @@ import (
 
 	"github.com/dipdaiict/students-api/internal/types"
 	"github.com/dipdaiict/students-api/internal/utils/response"
+	"github.com/go-playground/validator/v10"
 )
 
 func Health() http.HandlerFunc {
@@ -28,9 +29,18 @@ func Create() http.HandlerFunc {
 			response.WriteJSON(w, http.StatusBadRequest, response.GeneralError(errors.New("request body is empty")))
 			return
 		}
+
 		if err != nil {
 			slog.Error("failed to decode student data", slog.String("error", err.Error()))
 			response.WriteJSON(w, http.StatusBadRequest, response.GeneralError(errors.New("invalid student data")))
+			return
+		}
+
+		// request validation:
+		if err := validator.New().Struct(student); err != nil {
+			validateErrs := err.(validator.ValidationErrors)
+			slog.Error("failed to validate student data", slog.String("error", err.Error()))
+			response.WriteJSON(w, http.StatusBadRequest, response.PayloadValidationError(validateErrs))
 			return
 		}
 
